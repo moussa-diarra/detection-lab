@@ -1,38 +1,76 @@
 #!/usr/bin/env bash
-# Passe chaque fixture dans wazuh-logtest et verifie la regle attendue.
+# Teste chaque cas de tests/cases.txt.
+#   assertion = regle:niveau:decodeur  -> verifie via -U, compare au code attendu
+#   assertion = NONE                   -> verifie qu'AUCUNE regle ne se declenche
+# Codes retour : 0 = tout passe, 1 = au moins un echec, 2 = banc casse.
 set -u
-FIX=tests/fixtures
+
+LOGTEST=/var/ossec/bin/wazuh-logtest-legacy
+DIR="$(dirname "$0")"
+FIX="$DIR/fixtures"
+CASES="$DIR/cases.txt"
+
+[ -x "$LOGTEST" ] || { echo "ERREUR : $LOGTEST introuvable." >&2; exit 2; }
+[ -f "$CASES" ]   || { echo "ERREUR : fichier de cas introuvable : $CASES" >&2; exit 2; }
+
+code_label () {
+  case "$1" in
+    0) echo "conforme" ;;
+    1) echo "niveau different" ;;
+    2) echo "une autre regle s est declenchee" ;;
+    3) echo "decodeur different" ;;
+    255) echo "aucune regle declenchee (erreur interne de -U)" ;;
+    *) echo "code inattendu" ;;
+  esac
+}
+
 FAIL=0
+TOTAL=0
 
-# positif -> doit declencher la regle attendue
-check_pos () {  # $1=fichier  $2=regle attendue
-  out=$( (cat "$FIX/$1"; sleep 2) | /var/ossec/bin/wazuh-logtest 2>&1 )
-  if echo "$out" | grep -q "id: '$2'"; then
-    echo "OK positif : $1 -> $2"
-  else
-    echo "ECHEC positif : $1 n'a pas declenche $2"; FAIL=1
-  fi
-}
-# negatif -> ne doit PAS declencher la regle
-check_neg () {  # $1=fichier  $2=regle interdite
-  out=$( (cat "$FIX/$1"; sleep 2) | /var/ossec/bin/wazuh-logtest 2>&1 )
-  if echo "$out" | grep -q "id: '$2'"; then
-    echo "ECHEC negatif : $1 a declenche $2 (faux positif)"; FAIL=1
-  else
-    echo "OK negatif : $1 ne declenche pas $2"
-  fi
+fail_case () {   # $1=description
+  FAIL=$((FAIL + 1))
+  printf 'ECHEC  %s\n' "$1"
 }
 
-check_pos T1059.001_pos.json 100110
-check_pos T1547.001_pos.json 100120
-check_pos T1053.005_pos.json 100130
-check_pos T1136.001_pos.json 100140
-check_pos T1070.001_pos_1102.json 100150
-check_pos T1562.001_pos.json 100160
-check_pos T1003.001_pos.json 100170
-check_pos T1558.003_pos.json 100180
-check_neg T1059.001_neg.json 100110
-check_neg T1003.001_neg.json 100170
-check_neg T1558.003_neg.json 100180
+while IFS='|' read -r fixture assertion attendu desc; do
+  case "$fixture" in ''|\#*) continue ;; esac
 
-exit $FAIL
+  TOTAL=$((TOTAL + 1))
+
+  if [ ! -f "$FIX/$fixture" ]; then
+    fail_case "$desc"
+    printf '       fixture introuvable : %s\n' "$FIX/$fixture"
+    continue
+  fi
+
+  if [ "$assertion" = "NONE" ]; then
+    out=$("$LOGTEST" < "$FIX/$fixture" 2>&1)
+    if printf '%s\n' "$out" | grep -q 'Phase 3'; then
+      fail_case "$desc"
+      printf '       une regle s est declenchee alors qu aucune ne devait l etre\n'
+      printf '%s\n' "$out" | grep -A6 'Phase 3' | sed 's/^/       /'
+    else
+      printf 'OK     %s\n' "$desc"
+    fi
+    continue
+  fi
+
+  out=$("$LOGTEST" -U "$assertion" < "$FIX/$fixture" 2>&1)
+  code=$?
+
+  if [ "$code" -eq "$attendu" ]; then
+    printf 'OK     %s\n' "$desc"
+  else
+    fail_case "$desc"
+    printf '       fixture   : %s\n' "$fixture"
+    printf '       assertion : %s\n' "$assertion"
+    printf '       attendu   : %s (%s)\n' "$attendu" "$(code_label "$attendu")"
+    printf '       obtenu    : %s (%s)\n' "$code" "$(code_label "$code")"
+    printf '%s\n' "$out" | sed 's/^/       /'
+  fi
+done < "$CASES"
+
+echo
+[ "$TOTAL" -gt 0 ] || { echo "ERREUR : aucun cas de test execute." >&2; exit 2; }
+printf '%s cas, %s echec(s).\n' "$TOTAL" "$FAIL"
+exit $((FAIL > 0))

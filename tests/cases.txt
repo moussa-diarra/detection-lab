@@ -1,0 +1,6 @@
+# fixture|regle:niveau:decodeur|code_attendu|description
+payment-api_failed_1.log|100200:5:payment-api|0|echec de connexion simple detecte
+payment-api_failed_1.log|100210:10:payment-api|2|un seul echec ne declenche pas le brute force
+payment-api_failed_5_same_ip.log|100210:10:payment-api|0|cinq echecs depuis la meme IP = brute force
+payment-api_failed_5_diff_ip.log|100210:10:payment-api|2|cinq IP differentes ne sont pas un brute force
+payment-api_success_1.log|NONE|0|une connexion reussie ne leve aucune alerte

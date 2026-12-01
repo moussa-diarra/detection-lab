@@ -7,35 +7,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Valider la structure des regles
         run: python tests/validate_rules.py
 
-    # Validation de la detection : wazuh-logtest sur les fixtures.
-  # Non bloquant : le conteneur CI Wazuh est bride (droits, decodeur eventchannel).
-  # La detection est validee de maniere fiable sur le lab (voir docs/evidence/).
   test-detection:
     runs-on: ubuntu-latest
-    continue-on-error: true
     container:
       image: wazuh/wazuh-manager:4.14.9
     steps:
       - uses: actions/checkout@v4
-      - name: Installer les regles et initialiser le manager
+
+      - name: Installer les regles et le decodeur custom
         run: |
           cp rules/local_rules.xml /var/ossec/etc/rules/local_rules.xml
-          chown wazuh:wazuh /var/ossec/etc/rules/local_rules.xml
-          /init &
-          for i in $(seq 1 30); do
-            if /var/ossec/bin/wazuh-control status 2>/dev/null | grep -q "wazuh-analysisd is running"; then
-              echo "Manager pret."; break
-            fi
-            sleep 2
-          done
-      - name: Charger les regles (verification de syntaxe)
-        run: /var/ossec/bin/wazuh-control reload || echo "reload non supporte dans le conteneur CI"
-      - name: Tester les fixtures (best effort)
-        run: bash tests/run_logtest.sh || echo "wazuh-logtest necessite le decodeur eventchannel ; detection validee sur le lab"
+          cp decoders/local_decoder.xml /var/ossec/etc/decoders/local_decoder.xml
+          chown wazuh:wazuh /var/ossec/etc/rules/local_rules.xml /var/ossec/etc/decoders/local_decoder.xml
+
+      - name: Verifier la syntaxe du ruleset
+        run: /var/ossec/bin/wazuh-analysisd -t
+
+      - name: Tester les detections
+        run: bash tests/run_logtest.sh
