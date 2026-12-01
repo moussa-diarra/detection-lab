@@ -27,7 +27,10 @@ jobs:
           chown wazuh:wazuh /var/ossec/etc/rules/local_rules.xml /var/ossec/etc/decoders/local_decoder.xml
 
       - name: Restaurer la configuration interne du conteneur
-        run: cp /var/ossec/data_tmp/exclusion/var/ossec/etc/internal_options.conf /var/ossec/etc/internal_options.conf
+        run: |
+          cp /var/ossec/data_tmp/exclusion/var/ossec/etc/internal_options.conf /var/ossec/etc/internal_options.conf
+          chown root:wazuh /var/ossec/etc/internal_options.conf
+          chmod 640 /var/ossec/etc/internal_options.conf
 
       - name: Tester les detections
         run: bash tests/run_logtest.sh

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Teste chaque cas de tests/cases.txt.
-#   assertion = regle:niveau:decodeur  -> verifie via -U, compare au code attendu
-#   assertion = NONE                   -> verifie qu'AUCUNE regle ne se declenche
+#   assertion = regle:niveau:decodeur -> verifie via -U, compare au code attendu
+#   assertion = NONE                  -> verifie qu AUCUNE regle ne se declenche
 # Codes retour : 0 = tout passe, 1 = au moins un echec, 2 = banc casse.
 set -u
 
@@ -13,41 +13,45 @@ CASES="$DIR/cases.txt"
 [ -x "$LOGTEST" ] || { echo "ERREUR : $LOGTEST introuvable." >&2; exit 2; }
 [ -f "$CASES" ]   || { echo "ERREUR : fichier de cas introuvable : $CASES" >&2; exit 2; }
 
+propre () { printf '%s\n' "$1" | grep -Ev 'WARNING: \(761[679]\)' | sed 's/^/       /'; }
+
 code_label () {
   case "$1" in
     0) echo "conforme" ;;
     1) echo "niveau different" ;;
     2) echo "une autre regle s est declenchee" ;;
     3) echo "decodeur different" ;;
-    255) echo "aucune regle declenchee (erreur interne de -U)" ;;
     *) echo "code inattendu" ;;
   esac
 }
 
+banc_casse () {
+  echo "ERREUR : logtest a plante. Le banc est casse, pas la detection." >&2
+  propre "$1" >&2
+  exit 2
+}
+
+sante_ok () { ! printf '%s\n' "$1" | grep -q 'CRITICAL:'; }
+
 FAIL=0
 TOTAL=0
 
-fail_case () {   # $1=description
-  FAIL=$((FAIL + 1))
-  printf 'ECHEC  %s\n' "$1"
-}
-
 while IFS='|' read -r fixture assertion attendu desc; do
   case "$fixture" in ''|\#*) continue ;; esac
-
   TOTAL=$((TOTAL + 1))
 
   if [ ! -f "$FIX/$fixture" ]; then
-    fail_case "$desc"
-    printf '       fixture introuvable : %s\n' "$FIX/$fixture"
+    FAIL=$((FAIL + 1))
+    printf 'ECHEC  %s\n       fixture introuvable : %s\n' "$desc" "$FIX/$fixture"
     continue
   fi
 
   if [ "$assertion" = "NONE" ]; then
     out=$("$LOGTEST" < "$FIX/$fixture" 2>&1)
+    sante_ok "$out" || banc_casse "$out"
     if printf '%s\n' "$out" | grep -q 'Phase 3'; then
-      fail_case "$desc"
-      printf '       une regle s est declenchee alors qu aucune ne devait l etre\n'
+      FAIL=$((FAIL + 1))
+      printf 'ECHEC  %s\n       une regle s est declenchee alors qu aucune ne devait l etre\n' "$desc"
       printf '%s\n' "$out" | grep -A6 'Phase 3' | sed 's/^/       /'
     else
       printf 'OK     %s\n' "$desc"
@@ -57,16 +61,18 @@ while IFS='|' read -r fixture assertion attendu desc; do
 
   out=$("$LOGTEST" -U "$assertion" < "$FIX/$fixture" 2>&1)
   code=$?
+  sante_ok "$out" || banc_casse "$out"
 
   if [ "$code" -eq "$attendu" ]; then
     printf 'OK     %s\n' "$desc"
   else
-    fail_case "$desc"
+    FAIL=$((FAIL + 1))
+    printf 'ECHEC  %s\n' "$desc"
     printf '       fixture   : %s\n' "$fixture"
     printf '       assertion : %s\n' "$assertion"
     printf '       attendu   : %s (%s)\n' "$attendu" "$(code_label "$attendu")"
     printf '       obtenu    : %s (%s)\n' "$code" "$(code_label "$code")"
-    printf '%s\n' "$out" | sed 's/^/       /'
+    propre "$out"
   fi
 done < "$CASES"
 
