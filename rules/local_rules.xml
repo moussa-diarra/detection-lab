@@ -109,7 +109,10 @@
     <decoded_as>payment-api</decoded_as>
     <action>login</action>
     <status>^failed$</status>
-    <description>payment-api échec de connexion de $(dstuser) depuis $(srcip) </description>
+    <description>payment-api échec de connexion de $(dstuser) depuis $(srcip)</description>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
   </rule>
   <rule id="100210" level="10" frequency="5" timeframe="60">
    <if_matched_sid>100200</if_matched_sid>
