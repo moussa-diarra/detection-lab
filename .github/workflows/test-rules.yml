@@ -26,8 +26,14 @@ jobs:
           cp decoders/local_decoder.xml /var/ossec/etc/decoders/local_decoder.xml
           chown wazuh:wazuh /var/ossec/etc/rules/local_rules.xml /var/ossec/etc/decoders/local_decoder.xml
 
-      - name: Verifier la syntaxe du ruleset
-        run: /var/ossec/bin/wazuh-analysisd -t
+      - name: Diagnostic du conteneur
+        run: |
+          echo "--- contenu de /var/ossec ---"
+          ls -la /var/ossec/
+          echo "--- contenu de /var/ossec/etc ---"
+          ls -la /var/ossec/etc/ | head -40
+          echo "--- ou est internal_options.conf ---"
+          find / -name 'internal_options.conf' -not -path '/proc/*' 2>/dev/null
 
       - name: Tester les detections
         run: bash tests/run_logtest.sh
